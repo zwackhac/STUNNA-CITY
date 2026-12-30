@@ -1,0 +1,23 @@
+name: Godot project check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Import project and check scripts
+        run: godot --headless --editor --path . --quit
+
+      - name: Start project headlessly
+        run: godot --headless --path . --quit-after 3
