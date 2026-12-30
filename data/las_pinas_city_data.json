@@ -1,0 +1,36 @@
+{
+  "city": "Las Piñas City, Metro Manila, Philippines",
+  "map_type": "stylized playable overview prototype; not a geographically accurate GIS map",
+  "barangays": [
+    "Almanza Uno",
+    "Daniel Fajardo",
+    "Elias Aldana",
+    "Ilaya",
+    "Manuyo Uno",
+    "Pamplona Uno",
+    "Pulang Lupa Uno",
+    "Talon Uno",
+    "Zapote",
+    "Almanza Dos",
+    "BF International Village",
+    "Manuyo Dos",
+    "Pamplona Dos",
+    "Pamplona Tres",
+    "Pilar",
+    "Pulang Lupa Dos",
+    "Talon Dos",
+    "Talon Tres",
+    "Talon Kuatro",
+    "Talon Singko"
+  ],
+  "major_roads": [
+    "Alabang-Zapote Road",
+    "J. Aguilar Road",
+    "CAA Road",
+    "Padre Diego Cera Avenue",
+    "Daang Hari Road",
+    "Marcos Alvarez Road",
+    "Naga Road"
+  ],
+  "note": "Districts are arranged in a simple 5x4 grid for gameplay. Replace with licensed/open GIS road and boundary geometry for accurate street-level geography."
+}
