@@ -1,8 +1,7 @@
 extends Node3D
 
-# STUNNA CITY: stylized, explorable Las Pinas-inspired city prototype.
-# The 20 barangay districts are arranged as a playable overview grid;
-# this is not a survey-accurate street/GIS map yet.
+# STUNNA CITY - casual roleplay prototype in a stylized Las Pinas city.
+# The district layout is a gameplay placeholder, not a survey-accurate map.
 
 const DISTRICTS := [
 	"Almanza Uno", "Daniel Fajardo", "Elias Aldana", "Ilaya", "Manuyo Uno",
@@ -14,6 +13,7 @@ const MAIN_ROADS := ["Alabang-Zapote Road", "J. Aguilar Road", "CAA Road", "Padr
 const CELL := 180.0
 const GRID_W := 5
 const GRID_H := 4
+const TRASH_SPOTS := [Vector3(65, 0, 30), Vector3(-125, 0, 115), Vector3(245, 0, -55), Vector3(-300, 0, -130)]
 
 var car: Node3D
 var camera_3d: Camera3D
@@ -21,16 +21,15 @@ var left_down := false
 var right_down := false
 var forward_down := false
 var back_down := false
-var boost_down := false
-var energy := 100.0
-var score := 0.0
-var collected := 0
 var active := false
-var orbs: Array[Node3D] = []
-var hud_score: Label
-var hud_energy: Label
-var hud_orbs: Label
+var cash := 0
+var job_active := false
+var trash_collected := 0
+var trash_nodes: Array[Node3D] = []
+var hud_cash: Label
+var hud_job: Label
 var message: Label
+var interact_button: Button
 
 func _ready() -> void:
 	_build_world()
@@ -75,7 +74,6 @@ func _build_world() -> void:
 
 	var extent := CELL * GRID_W
 	_box(self, Vector3(extent + 100, 0.5, CELL * GRID_H + 100), Vector3(0, -0.5, 0), _mat(Color("#172333")))
-	# City blocks and broad connecting roads.
 	for x in range(GRID_W + 1):
 		var px := -extent / 2.0 + x * CELL
 		_box(self, Vector3(22, 0.16, CELL * GRID_H + 30), Vector3(px, -0.12, 0), _mat(Color("#303746")))
@@ -91,7 +89,6 @@ func _build_world() -> void:
 		var center := Vector3(-extent / 2.0 + CELL * (col + 0.5), 0, -CELL * GRID_H / 2.0 + CELL * (row + 0.5))
 		_build_barangay(center, DISTRICTS[i], i)
 
-	# Main-road name boards at the city entrance.
 	for i in range(MAIN_ROADS.size()):
 		var sign := Label3D.new()
 		sign.text = MAIN_ROADS[i]
@@ -101,11 +98,30 @@ func _build_world() -> void:
 		sign.modulate = Color("#8cecff")
 		add_child(sign)
 
-	for i in range(45):
-		var orb := _make_orb()
-		orb.position = Vector3(randf_range(-CELL * 2.35, CELL * 2.35), 1.2, randf_range(-CELL * 1.8, CELL * 1.8))
-		add_child(orb)
-		orbs.append(orb)
+	# Job board / municipal depot marker at the starting point.
+	var depot := _box(self, Vector3(12, 5, 8), Vector3(0, 2.5, -18), _mat(Color("#247a55")))
+	var depot_sign := Label3D.new()
+	depot_sign.text = "BARANGAY SERVICE DEPOT"
+	depot_sign.font_size = 36
+	depot_sign.pixel_size = 0.014
+	depot_sign.position = Vector3(0, 7, -18)
+	depot_sign.modulate = Color("#a6ffd0")
+	add_child(depot_sign)
+
+	for spot in TRASH_SPOTS:
+		var trash := Node3D.new()
+		trash.position = spot
+		add_child(trash)
+		_box(trash, Vector3(2.0, 1.5, 1.6), Vector3(0, 0.8, 0), _mat(Color("#7b8b65")))
+		_box(trash, Vector3(1.5, 0.8, 1.4), Vector3(1.0, 0.4, 0.3), _mat(Color("#a9b1a1")))
+		var tag := Label3D.new()
+		tag.text = "TRASH"
+		tag.font_size = 28
+		tag.pixel_size = 0.012
+		tag.position = Vector3(0, 3, 0)
+		tag.modulate = Color("#fff0a0")
+		trash.add_child(tag)
+		trash_nodes.append(trash)
 
 func _build_barangay(center: Vector3, district_name: String, index: int) -> void:
 	var sign := Label3D.new()
@@ -116,7 +132,6 @@ func _build_barangay(center: Vector3, district_name: String, index: int) -> void
 	sign.modulate = Color("#f3f7ff")
 	sign.outline_size = 8
 	add_child(sign)
-
 	var rng := RandomNumberGenerator.new()
 	rng.seed = index * 719 + 2026
 	for n in range(12):
@@ -127,19 +142,6 @@ func _build_barangay(center: Vector3, district_name: String, index: int) -> void
 		var h := rng.randf_range(8, 38)
 		var tint := Color.from_hsv(rng.randf_range(0.52, 0.68), 0.35, rng.randf_range(0.22, 0.42))
 		_box(self, Vector3(w, h, d), center + Vector3(x, h / 2.0, z), _mat(tint, 0.15, 0.55))
-
-func _make_orb() -> Node3D:
-	var orb := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.0
-	mesh.height = 2.0
-	orb.mesh = mesh
-	var material := _mat(Color("#8affc4"), 0.25, 0.2)
-	material.emission_enabled = true
-	material.emission = Color("#13c978")
-	material.emission_energy_multiplier = 2.0
-	orb.material_override = material
-	return orb
 
 func _build_car() -> void:
 	car = Node3D.new()
@@ -171,24 +173,25 @@ func _build_hud() -> void:
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(12, 12)
-	panel.size = Vector2(300, 112)
+	panel.size = Vector2(330, 100)
 	layer.add_child(panel)
 	var vbox := VBoxContainer.new()
 	panel.add_child(vbox)
-	hud_score = Label.new()
-	hud_score.text = "STUNNA CITY   SCORE 0000"
-	vbox.add_child(hud_score)
-	hud_orbs = Label.new()
-	hud_orbs.text = "ENERGY ORBS 0"
-	vbox.add_child(hud_orbs)
-	hud_energy = Label.new()
-	hud_energy.text = "BOOST 100%"
-	vbox.add_child(hud_energy)
+	var title := Label.new()
+	title.text = "STUNNA CITY ROLEPLAY"
+	vbox.add_child(title)
+	hud_cash = Label.new()
+	hud_cash.text = "CASH: P0"
+	vbox.add_child(hud_cash)
+	hud_job = Label.new()
+	hud_job.text = "SIDELINE: Wala pang trabaho"
+	vbox.add_child(hud_job)
+
 	message = Label.new()
-	message.text = "LAS PINAS CITY DRIVE"
+	message.text = "FREE ROAM • LAS PINAS"
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message.anchor_left = 0.25
-	message.anchor_right = 0.75
+	message.anchor_left = 0.2
+	message.anchor_right = 0.8
 	message.anchor_top = 0.12
 	message.anchor_bottom = 0.2
 	layer.add_child(message)
@@ -198,8 +201,8 @@ func _build_hud() -> void:
 	controls.anchor_right = 1.0
 	controls.anchor_top = 1.0
 	controls.anchor_bottom = 1.0
-	controls.offset_left = 12
-	controls.offset_right = -12
+	controls.offset_left = 10
+	controls.offset_right = -10
 	controls.offset_top = -92
 	controls.offset_bottom = -12
 	controls.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -220,17 +223,16 @@ func _build_hud() -> void:
 	down_button.button_down.connect(func(): back_down = true)
 	down_button.button_up.connect(func(): back_down = false)
 	controls.add_child(down_button)
-	var boost_button := _make_button("BOOST")
-	boost_button.custom_minimum_size = Vector2(100, 64)
-	boost_button.button_down.connect(func(): boost_down = true)
-	boost_button.button_up.connect(func(): boost_down = false)
-	controls.add_child(boost_button)
+	interact_button = _make_button("INTERACT")
+	interact_button.custom_minimum_size = Vector2(112, 64)
+	interact_button.pressed.connect(_interact)
+	controls.add_child(interact_button)
 
 func _make_button(caption: String) -> Button:
 	var b := Button.new()
 	b.text = caption
 	b.custom_minimum_size = Vector2(62, 64)
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", 18)
 	return b
 
 func _show_start() -> void:
@@ -254,26 +256,65 @@ func _show_start() -> void:
 	title.add_theme_font_size_override("font_size", 38)
 	box.add_child(title)
 	var description := Label.new()
-	description.text = "EXPLORE 20 BARANGAY DISTRICTS\nDrive around a stylized Las Pinas city."
+	description.text = "LAS PINAS ROLEPLAY\nFree roam, explore barangays, and take sideline jobs."
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(description)
 	var start := Button.new()
-	start.text = "START EXPLORING"
+	start.text = "ENTER CITY"
 	start.custom_minimum_size.y = 58
 	start.pressed.connect(func():
 		active = true
 		layer.queue_free()
-		message.text = "EXPLORE LAS PINAS!"
+		message.text = "Welcome to Las Pinas! Visit the service depot."
 	)
 	box.add_child(start)
 
+func _interact() -> void:
+	if not active:
+		return
+	var at_depot := car.global_position.distance_to(Vector3(0, 0, -18)) < 24.0
+	if not job_active:
+		if at_depot:
+			job_active = true
+			trash_collected = 0
+			for trash in trash_nodes:
+				trash.visible = true
+			message.text = "JOB ACCEPTED: Kolektahin ang 4 na tambak ng basura."
+			_update_job_hud()
+		else:
+			message.text = "Pumunta sa BARANGAY SERVICE DEPOT para kumuha ng sideline."
+		return
+
+	if trash_collected >= TRASH_SPOTS.size():
+		if at_depot:
+			cash += 350
+			job_active = false
+			message.text = "Tapos ang trabaho! Bayad: P350."
+			_update_job_hud()
+		else:
+			message.text = "Balik sa SERVICE DEPOT para kunin ang bayad."
+		return
+
+	for i in range(trash_nodes.size()):
+		var trash := trash_nodes[i]
+		if trash.visible and car.global_position.distance_to(trash.global_position) < 20.0:
+			trash.visible = false
+			trash_collected += 1
+			message.text = "Nakolekta ang basura: %d/%d" % [trash_collected, TRASH_SPOTS.size()]
+			_update_job_hud()
+			return
+	message.text = "Lumapit sa tambak ng basura at pindutin ang INTERACT."
+
+func _update_job_hud() -> void:
+	hud_cash.text = "CASH: P%d" % cash
+	if job_active:
+		hud_job.text = "SIDELINE: Basura %d/%d" % [trash_collected, TRASH_SPOTS.size()]
+	else:
+		hud_job.text = "SIDELINE: Wala pang trabaho"
+
 func _process(delta: float) -> void:
 	if active:
-		var speed := 52.0 if boost_down and energy > 0.0 else 28.0
-		if boost_down and energy > 0.0:
-			energy = maxf(0.0, energy - 15.0 * delta)
-		else:
-			energy = minf(100.0, energy + 7.0 * delta)
+		var speed := 34.0
 		var steer := float(right_down) - float(left_down)
 		var drive := float(back_down) - float(forward_down)
 		car.position.x += steer * speed * delta
@@ -281,16 +322,5 @@ func _process(delta: float) -> void:
 		car.position.x = clampf(car.position.x, -CELL * GRID_W / 2.0 + 12, CELL * GRID_W / 2.0 - 12)
 		car.position.z = clampf(car.position.z, -CELL * GRID_H / 2.0 + 12, CELL * GRID_H / 2.0 - 12)
 		car.rotation.y = lerpf(car.rotation.y, steer * 0.22, minf(1.0, 5.0 * delta))
-		for orb in orbs:
-			orb.rotate_y(delta * 1.5)
-			if orb.global_position.distance_to(car.global_position + Vector3(0, 1, 0)) < 4.0:
-				collected += 1
-				score += 100
-				orb.position = Vector3(randf_range(-CELL * 2.35, CELL * 2.35), 1.2, randf_range(-CELL * 1.8, CELL * 1.8))
-				message.text = "ENERGY ORB +100"
-		score += delta * 2.0
-		hud_score.text = "STUNNA CITY   SCORE " + str(int(score))
-		hud_orbs.text = "ENERGY ORBS " + str(collected)
-		hud_energy.text = "BOOST " + str(int(energy)) + "%"
 	camera_3d.position = camera_3d.position.lerp(car.position + Vector3(0, 15, 22), minf(1.0, 3.0 * delta))
 	camera_3d.look_at(car.position + Vector3(0, 1, -10))
