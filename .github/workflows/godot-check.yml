@@ -91,7 +91,21 @@ jobs:
             -keypass android \
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
-          sed -i '/^package\/signed=true/i keystore/debug="'$HOME'/.android/debug.keystore\nkeystore/debug_user="androiddebugkey"\nkeystore/debug_password="android"' project/export_presets.cfg
+          python3 - <<'PY'
+          from pathlib import Path
+
+          preset = Path("project/export_presets.cfg")
+          config = preset.read_text()
+          marker = 'package/signed=true'
+          credentials = (
+              f'keystore/debug="{Path.home()}/.android/debug.keystore"\n'
+              'keystore/debug_user="androiddebugkey"\n'
+              'keystore/debug_password="android"\n'
+          )
+          if marker not in config:
+              raise SystemExit("Could not find package/signed=true in Android export preset")
+          preset.write_text(config.replace(marker, credentials + marker, 1))
+          PY
 
       - name: Export Android 32-bit APK
         working-directory: project
