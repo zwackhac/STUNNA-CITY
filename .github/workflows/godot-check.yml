@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Import project and check scripts
         run: godot --headless --editor --path . --quit
